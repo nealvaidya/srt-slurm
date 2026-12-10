@@ -13,6 +13,7 @@ This script is called from within the sbatch job and coordinates:
 """
 
 import argparse
+import contextlib
 import functools
 import json
 import logging
@@ -54,10 +55,7 @@ from srtctl.core.status import JobStage, JobStatus, LogStreamer, StatusReporter,
 from srtctl.core.supervisor import WORKER_RESTARTS_FILENAME
 from srtctl.core.topology import Endpoint, NodePortAllocator, Process, allocate_endpoints_het
 from srtctl.logging_utils import setup_logging
-from srtctl.ports import (
-    FRONTEND_PUBLIC_PORT,
-    SIDECAR_GRPC_PORTS,
-)
+from srtctl.ports import SIDECAR_GRPC_PORTS
 from srtctl.services.implicit import uses_discovery_plane
 
 logger = logging.getLogger(__name__)
@@ -213,7 +211,7 @@ class SweepOrchestrator(
         logger.info("Connection Commands")
         logger.info("=" * 60)
         if self.config.frontend.type != "none":
-            logger.info("Frontend URL: http://%s:%d", self._public_api_node(), FRONTEND_PUBLIC_PORT)
+            logger.info("Frontend URL: http://%s:%d", self._public_api_node(), self.runtime.frontend_port)
 
         targets: list[tuple[str, WorkerMode | None]] = [(self.runtime.nodes.head, None)]
         targets.extend((process.node, process.endpoint_mode) for process in self.backend_processes)
@@ -1022,6 +1020,22 @@ class SweepOrchestrator(
         return exit_code
 
 
+@contextlib.contextmanager
+def job_ports_for(config: SrtConfig, runtime: RuntimeContext):
+    """RUNTIME, on a port slot of its own held for the job's life when the recipe sets ``job_scoped_ports``."""
+    if not config.job_scoped_ports:
+        yield runtime
+        return
+    from srtctl.core.job_ports import lease
+
+    with lease(runtime.job_id) as slot:
+        plan = slot.to_dict(runtime.job_id)
+        logger.info("Job-scoped ports: slot %d, public port %d", slot.slot, slot.frontend_port)
+        runtime.log_dir.mkdir(parents=True, exist_ok=True)
+        (runtime.log_dir / "port_plan.json").write_text(json.dumps(plan, indent=2) + "\n")
+        yield replace(runtime, frontend_port=slot.frontend_port, port_bases={**runtime.port_bases, **slot.bases()})
+
+
 def main():
     """Main entry point."""
     from dataclasses import replace
@@ -1066,8 +1080,11 @@ def main():
         # Type narrowing: job_id is str after the check above
         assert job_id is not None
         runtime = RuntimeContext.from_config(config, job_id)
-        orchestrator = SweepOrchestrator(config=config, runtime=runtime, serve_only=args.serve_only, failures=failures)
-        exit_code = orchestrator.run()
+        with job_ports_for(config, runtime) as runtime:
+            orchestrator = SweepOrchestrator(
+                config=config, runtime=runtime, serve_only=args.serve_only, failures=failures
+            )
+            exit_code = orchestrator.run()
 
         sys.exit(exit_code)
 

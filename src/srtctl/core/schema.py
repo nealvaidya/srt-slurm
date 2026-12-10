@@ -3264,6 +3264,9 @@ class SrtConfig:
     # Reuse a named Pyxis container per image and root-remap mode on each node of this job,
     # avoiding repeated root filesystem extraction into host RAM. Off by default.
     reuse_container: bool = False
+    # Give this one-node `frontend.type: vllm` job its own public port and worker port bases, from a slot no
+    # other job on the node holds, so jobs may share a node (core/job_ports.py, docs/job-port-isolation.md).
+    job_scoped_ports: bool = False
     # Extra srun options (`key: value` -> `--key=value`; empty value -> `--key`) for every job step.
     srun_options: dict[str, str] = field(default_factory=dict)
     # Extra `#SBATCH --key=value` lines (empty value -> `--key`); wins over the cluster defaults.
@@ -3333,6 +3336,7 @@ class SrtConfig:
         self._validate_colocated_decode()
         self._validate_vllm_router_connector()
         self._validate_frontend()
+        self._validate_job_scoped_ports()
         self._validate_dynamo_sidecar()
         self._validate_vllm_failover()
         self._validate_host_setup()
@@ -3929,6 +3933,22 @@ class SrtConfig:
                 "frontend.router_policy_config cannot be combined with frontend.args.router-policy-config "
                 "or DYN_ROUTER_POLICY_CONFIG in frontend.env/environment"
             )
+
+    def _validate_job_scoped_ports(self) -> None:
+        """``job_scoped_ports`` moves only what a one-node ``frontend.type: vllm`` job binds (core/job_ports.py)."""
+        if not self.job_scoped_ports:
+            return
+        wrong = []
+        if self.frontend.type != "vllm":
+            wrong.append(f"frontend.type: vllm, not {self.frontend.type}")
+        if self.total_nodes != 1 or self.frontend.placement.dedicated or self.benchmark.placement.dedicated:
+            wrong.append("one node, with no dedicated frontend or benchmark node")
+        if self.services:
+            wrong.append("no services (theirs keep fixed ports)")
+        if self.observability.tachometer_enabled or self.telemetry.enabled:
+            wrong.append("observability.tachometer and telemetry off (their exporters keep fixed ports)")
+        if wrong:
+            raise ValidationError("job_scoped_ports needs " + "; ".join(wrong))
 
     def _validate_frontend(self) -> None:
         """``frontend.type`` must be registered, pair with the backend, and pass its own rules.

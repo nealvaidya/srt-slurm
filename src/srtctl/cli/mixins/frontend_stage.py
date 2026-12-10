@@ -99,8 +99,8 @@ class FrontendStageMixin:
             return FrontendTopology(
                 nginx_node=None,
                 frontend_nodes=[orchestrator_node],
-                frontend_port=FRONTEND_PUBLIC_PORT,
-                public_port=FRONTEND_PUBLIC_PORT,
+                frontend_port=self.runtime.frontend_port,
+                public_port=self.runtime.frontend_port,
             )
 
         # Multiple nodes with multiple frontends enabled:

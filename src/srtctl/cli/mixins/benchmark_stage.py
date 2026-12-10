@@ -36,7 +36,6 @@ from srtctl.core.slurm import get_hostname_ip, start_srun_process
 from srtctl.core.status import JobStage, JobStatus, StatusReporter
 from srtctl.core.telemetry import sidecar_logical_worker_metrics_target, sidecar_worker_metrics_targets
 from srtctl.frontends import FRONTEND_NONE, get_frontend
-from srtctl.ports import FRONTEND_PUBLIC_PORT
 from srtctl.runtime_scripts.nsys_window import finish as finish_nsys_windows
 
 _BENCHMARK_TERMINATE_TIMEOUT = 15.0
@@ -311,7 +310,7 @@ class BenchmarkStageMixin:
         hc = self.config.health_check
         if not wait_for_model(
             host=self._public_api_node(),
-            port=FRONTEND_PUBLIC_PORT,
+            port=self.runtime.frontend_port,
             n_prefill=n_prefill,
             n_decode=n_decode,
             poll_interval=float(hc.interval_seconds),
@@ -460,7 +459,7 @@ class BenchmarkStageMixin:
             else:
                 logger.info("Benchmark type is 'manual' - server is ready for testing")
             if self.config.frontend.type != "none":
-                logger.info("Frontend URL: http://%s:%d", self._public_api_node(), FRONTEND_PUBLIC_PORT)
+                logger.info("Frontend URL: http://%s:%d", self._public_api_node(), self.runtime.frontend_port)
             if not terminal:
                 logger.info("Press Ctrl+C to stop the job")
 

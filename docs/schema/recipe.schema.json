@@ -2349,6 +2349,11 @@
           "description": "Reuse a named Pyxis container per image and root-remap mode on each node of this job, avoiding repeated root filesystem extraction into host RAM. Off by default.",
           "default": false
         },
+        "job_scoped_ports": {
+          "type": "boolean",
+          "description": "Give this one-node `frontend.type: vllm` job its own public port and worker port bases, from a slot no other job on the node holds, so jobs may share a node (core/job_ports.py, docs/job-port-isolation.md).",
+          "default": false
+        },
         "srun_options": {
           "type": "object",
           "additionalProperties": {
@@ -2576,6 +2581,11 @@
         "reuse_container": {
           "type": "boolean",
           "description": "Reuse a named Pyxis container per image and root-remap mode on each node of this job, avoiding repeated root filesystem extraction into host RAM. Off by default.",
+          "default": false
+        },
+        "job_scoped_ports": {
+          "type": "boolean",
+          "description": "Give this one-node `frontend.type: vllm` job its own public port and worker port bases, from a slot no other job on the node holds, so jobs may share a node (core/job_ports.py, docs/job-port-isolation.md).",
           "default": false
         },
         "srun_options": {
